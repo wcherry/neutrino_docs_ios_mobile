@@ -411,7 +411,7 @@ final class DocContentService: ObservableObject {
 
     // MARK: - Crypto (internal, for unit testing)
 
-    /// Encrypts `text` as `[24-byte header][ciphertext]` using an XChaCha20-Poly1305 secretstream.
+    /// Encrypts `text` as a NEB1 file body.
     func encrypt(text: String, dek: Bytes, xcss: SecretStream.XChaCha20Poly1305) throws -> Data {
         try encrypt(bytes: Array(text.utf8), dek: dek, xcss: xcss)
     }
@@ -420,13 +420,13 @@ final class DocContentService: ObservableObject {
     ///
     /// Documents are text and pictures are not; both are sealed by the same secret stream, so only
     /// the first step differs — the mirror of ``decrypt(data:dek:)`` and ``decryptToBytes(data:dek:)``.
+    ///
+    /// Saves are NEB1 (`neutrino/agent_docs/chunked-file-encryption.md`, #350), which every client
+    /// reads through ``DriveFileCrypto/decrypt(_:dek:chunkSize:)``. `xcss` is no longer used; it stays
+    /// so the callers need not change.
     func encrypt(bytes: Bytes, dek: Bytes, xcss: SecretStream.XChaCha20Poly1305) throws -> Data {
-        guard let stream = xcss.initPush(secretKey: dek) else { throw DocContentError.encryptionFailed }
-        let header = stream.header()
-        guard let cipher = stream.push(message: bytes, tag: .FINAL) else {
-            throw DocContentError.encryptionFailed
-        }
-        return Data(header + cipher)
+        do { return try DriveFileCrypto.encryptNEB1(Data(bytes), dek: dek) }
+        catch { throw DocContentError.encryptionFailed }
     }
 
     /// Reverses ``encrypt(text:dek:xcss:)``.

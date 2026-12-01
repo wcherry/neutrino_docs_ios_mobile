@@ -114,6 +114,16 @@ final class DocContentServiceTests: XCTestCase {
         XCTAssertEqual(try sut.decrypt(data: ciphertext, dek: dek), "")
     }
 
+    /// Every save is NEB1, the chunked format every client reads (neutrino#350).
+    func testSavesAreNEB1() throws {
+        let dek = sodium.secretStream.xchacha20poly1305.key()
+        let text = try sut.encrypt(text: "Body", dek: dek, xcss: sodium.secretStream.xchacha20poly1305)
+        let picture = try sut.encrypt(bytes: [0xFF, 0xD8, 0xFF], dek: dek, xcss: sodium.secretStream.xchacha20poly1305)
+        XCTAssertTrue(text.starts(with: DriveFileCrypto.neb1Magic))
+        XCTAssertTrue(picture.starts(with: DriveFileCrypto.neb1Magic))
+        XCTAssertEqual(try sut.decrypt(data: text, dek: dek), "Body")
+    }
+
     // MARK: - DEK sealing
 
     func testSealedDEKUnsealsBackToTheSameKey() throws {
