@@ -312,6 +312,8 @@ struct SettingsView: View {
 
     private var accountSection: some View {
         Section {
+            ServerRow()
+
             Button("Sign Out", role: .destructive) {
                 showSignOutConfirmation = true
             }
