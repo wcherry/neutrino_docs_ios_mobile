@@ -1,5 +1,6 @@
 import SwiftUI
 import NeutrinoCore
+import NeutrinoUI
 
 // MARK: - OfflineView
 
@@ -177,7 +178,7 @@ struct OfflineView: View {
             ForEach(offlineStore.documents) { doc in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(doc.name).lineLimit(1)
+                        Text(doc.name).lineLimitUnlessLarge(1)
                         HStack(spacing: 6) {
                             Text(doc.cacheReason.displayName)
                             Text("·")

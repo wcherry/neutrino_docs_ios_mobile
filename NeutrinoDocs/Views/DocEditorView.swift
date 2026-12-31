@@ -682,6 +682,7 @@ struct ContentUnavailableViewCompat<Actions: View>: View {
         VStack(spacing: 12) {
             Image(systemName: systemImage)
                 .font(.system(size: 44, weight: .light))
+                .accessibilityHidden(true)
                 .foregroundStyle(.secondary)
             Text(title)
                 .font(.headline)

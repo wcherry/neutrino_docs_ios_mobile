@@ -1,5 +1,6 @@
 import SwiftUI
 import NeutrinoCore
+import NeutrinoUI
 
 // MARK: - SearchView
 
@@ -269,7 +270,7 @@ struct SearchResultRow: View {
             HStack(spacing: 6) {
                 Text(result.title)
                     .font(.body)
-                    .lineLimit(1)
+                    .lineLimitUnlessLarge(1)
                 if result.isShared {
                     Image(systemName: "person.2")
                         .font(.caption2)
@@ -286,7 +287,7 @@ struct SearchResultRow: View {
                 Text(result.preview)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .lineLimitUnlessLarge(2)
             }
 
             HStack(spacing: 6) {
