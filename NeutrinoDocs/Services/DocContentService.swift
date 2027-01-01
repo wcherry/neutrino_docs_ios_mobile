@@ -189,6 +189,11 @@ final class DocContentService: ObservableObject {
         // sealed DEK. A document whose key ref failed to store is unreadable, so this is allowed
         // to throw rather than being fire-and-forget.
         try await storeFileKey(fileID: created.id, sealedFileKey: sealedFileKey, token: token)
+        // Everyone else the folder says must open its files: a folder link, a personal access token's
+        // agent, the owner of a shared folder (neutrino#363). Best effort; it never fails the create.
+        await FolderKeyRecipients.sealNewFile(fileID: created.id, dek: dek,
+                                              folderID: created.folderId ?? parentID,
+                                              baseURL: baseURL, token: token, session: session)
         logger.debug("createDocument succeeded: id=\(created.id, privacy: .public)")
 
         var item = DocItem(
@@ -600,6 +605,10 @@ final class DocContentService: ObservableObject {
         // As on document create: the upload endpoint takes ciphertext, not the sealed key, so the
         // key ref is a second call — and a picture whose key never stored is one nothing can read.
         try await storeFileKey(fileID: created.id, sealedFileKey: sealedFileKey, token: token)
+        // Everyone else the folder says must open its files: a folder link, a personal access token's
+        // agent, the owner of a shared folder (neutrino#363). Best effort; it never fails the upload.
+        await FolderKeyRecipients.sealNewFile(fileID: created.id, dek: dek, folderID: folderID,
+                                              baseURL: baseURL, token: token, session: session)
         logger.debug("uploadAttachment succeeded: id=\(created.id, privacy: .public)")
         return created.id
     }
