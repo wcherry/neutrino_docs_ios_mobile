@@ -376,8 +376,43 @@ final class DocContentServiceTests: XCTestCase {
 
         XCTAssertEqual(item.id, "new-1")
         let paths = MockURLProtocol.requests.compactMap { $0.url?.path }
-        XCTAssertEqual(paths, ["/api/v1/drive/files/upload", "/api/v1/drive/files/new-1/key"])
-        XCTAssertEqual(MockURLProtocol.requests.last?.httpMethod, "PUT")
+        XCTAssertEqual(Array(paths.prefix(2)), ["/api/v1/drive/files/upload", "/api/v1/drive/files/new-1/key"])
+        XCTAssertEqual(MockURLProtocol.requests[1].httpMethod, "PUT")
+    }
+
+    /// A personal access token's agent, a folder link and a shared folder's owner each need their own
+    /// copy of a new file's key (neutrino#363).
+    func testCreateSealsTheKeyToTheFoldersRecipients() async throws {
+        await FolderKeyRecipients.clearCache()
+        let agent = try XCTUnwrap(Sodium().box.keyPair())
+        let agentKey = Data(agent.publicKey).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        MockURLProtocol.handler = { request in
+            let ok = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            let path = request.url?.path ?? ""
+            if path.hasSuffix("/folders/reports/key-recipients") {
+                return (ok, Data(#"{"recipients":[{"recipientId":"pat:t1","kind":"agent","publicKey":"\#(agentKey)","keyVersion":1}]}"#.utf8))
+            }
+            if path.hasSuffix("/key") || path.hasSuffix("/key/share") { return (ok, Data("{}".utf8)) }
+            return (ok, Data(Fixture.fileJSON(id: "new-1").utf8))
+        }
+
+        _ = try await sut.createDocument(name: "Plan", parentID: "reports")
+
+        let paths = MockURLProtocol.requests.map { $0.url?.path ?? "" }
+        let share = try XCTUnwrap(paths.firstIndex(of: "/api/v1/drive/files/new-1/key/share"), "\(paths)")
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: MockURLProtocol.bodies[share]) as? [String: Any])
+        XCTAssertEqual(sent["recipientId"] as? String, "pat:t1")
+        let dek = try DriveFileCrypto.openDEK(try XCTUnwrap(sent["encryptedFileKey"] as? String),
+                                              publicKey: agent.publicKey, secretKey: agent.secretKey)
+
+        // The agent's copy opens the file itself.
+        let upload = try XCTUnwrap(paths.firstIndex { $0.hasSuffix("/files/upload") })
+        let body = MockURLProtocol.bodies[upload]
+        let start = try XCTUnwrap(body.range(of: Data(DriveFileCrypto.neb1Magic)))
+        let end = try XCTUnwrap(body.range(of: Data("\r\n--".utf8), options: .backwards))
+        XCTAssertNoThrow(try sut.decryptToBytes(data: body.subdata(in: start.lowerBound..<end.lowerBound), dek: dek))
     }
 
     func testCreateSendsEncryptedMetadataAndTheParentFolder() async throws {
