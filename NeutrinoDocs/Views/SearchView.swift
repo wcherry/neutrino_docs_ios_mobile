@@ -79,13 +79,7 @@ struct SearchView: View {
                 }
             }
         } header: {
-            HStack {
-                Text(results.isEmpty ? "Results" : "\(results.count) result\(results.count == 1 ? "" : "s")")
-                Spacer()
-                if search.isSearchingDrive {
-                    ProgressView().controlSize(.small)
-                }
-            }
+            Text(results.isEmpty ? "Results" : "\(results.count) result\(results.count == 1 ? "" : "s")")
         } footer: {
             if filters.isActive {
                 Text("Filters are on. Documents that haven't been indexed yet can only be matched by name, so they're left out while a tag or folder filter is set.")
@@ -232,7 +226,7 @@ struct SearchView: View {
     // MARK: - Running the search
 
     private func runSearch() {
-        search.run(using: searchService, isOnline: networkMonitor.isOnline)
+        search.run(using: searchService)
     }
 }
 

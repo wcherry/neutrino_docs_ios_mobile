@@ -97,6 +97,50 @@ final class SearchServiceTests: XCTestCase {
         XCTAssertEqual(sut.allTags, ["ios", "swift"])
     }
 
+    // MARK: - Documents the index has not read
+
+    private func known(home: [DocItem] = [], recents: [DocItem] = [], shared: [DocItem] = [], trash: [DocItem] = []) -> DocsDriveService {
+        let drive = DocsDriveService(home: home, recents: recents, shared: shared, trash: trash,
+                                     session: MockURLProtocol.makeSession())
+        sut.driveService = drive
+        return drive
+    }
+
+    /// The server's search endpoint is gone, so a name is matched against what the app has listed.
+    func testADocumentNotYetIndexedIsFoundByItsNameWithoutAskingTheServer() {
+        let report = Fixture.doc(id: "d2", name: "Annual Report 2026.docx")
+        let drive = known(home: [report, Fixture.doc(id: "d3", name: "Holiday.docx"), Fixture.folder(name: "Reports")],
+                          recents: [report], trash: [Fixture.doc(id: "d4", name: "Old report.docx")])
+        sut.indexDocument(item: Fixture.doc(id: "d1"), document: Doc.document(Doc.paragraph("the report is late")))
+
+        withExtendedLifetime(drive) {
+            XCTAssertEqual(sut.searchEverywhere("rep").map(\.documentID), ["d1", "d2"])
+            XCTAssertEqual(sut.searchEverywhere("report annual").map(\.documentID), ["d2"])
+            XCTAssertTrue(sut.searchEverywhere("report budget").isEmpty, "Every word has to match")
+            XCTAssertTrue(sut.searchEverywhere("").isEmpty)
+        }
+    }
+
+    func testNamesObeyTheFiltersTheyCanAnswerAndStayOutForTheRest() {
+        let early = Date(timeIntervalSince1970: 1_000), late = Date(timeIntervalSince1970: 9_000)
+        let drive = known(home: [Fixture.doc(id: "mine", name: "Plan A.docx", modifiedAt: early)],
+                          shared: [Fixture.doc(id: "theirs", name: "Plan B.docx", modifiedAt: late, isShared: true)])
+        func found(_ change: (inout SearchFilters) -> Void) -> [String] {
+            var filters = SearchFilters()
+            change(&filters)
+            return sut.searchEverywhere("plan", filters: filters).map(\.documentID)
+        }
+
+        withExtendedLifetime(drive) {
+            XCTAssertEqual(found { _ in }, ["mine", "theirs"])
+            XCTAssertEqual(found { $0.ownership = .mine }, ["mine"])
+            XCTAssertEqual(found { $0.ownership = .shared }, ["theirs"])
+            XCTAssertEqual(found { $0.modifiedAfter = Date(timeIntervalSince1970: 5_000) }, ["theirs"])
+            XCTAssertEqual(found { $0.modifiedBefore = Date(timeIntervalSince1970: 5_000) }, ["mine"])
+            XCTAssertEqual(found { $0.tags = ["swift"] }, [])
+        }
+    }
+
     // MARK: - Persistence
 
     func testTheIndexSurvivesARestart() {

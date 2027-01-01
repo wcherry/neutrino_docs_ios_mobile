@@ -9,11 +9,10 @@ import NeutrinoCore
 ///
 /// ## Why the index is local
 ///
-/// Drive's search endpoint exists and is used here, but it can only match **file names**: the
-/// server's full-text table is filled by a `content-index` endpoint that takes plaintext, and
-/// calling it would mean handing the server the decrypted text of every document — giving up the
-/// end-to-end encryption the rest of the app is built around. Body text, headings and tags are
-/// therefore indexed on the device, from documents it has already decrypted for other reasons.
+/// The server cannot search documents: it holds their text and names encrypted, and sending it the
+/// decrypted text would give up the end-to-end encryption the rest of the app is built around. Body
+/// text, headings and tags are therefore indexed on the device, from documents it has already
+/// decrypted for other reasons.
 ///
 /// ## What ends up in the index
 ///
@@ -56,7 +55,6 @@ final class SearchService: ObservableObject {
     weak var contentService: DocContentService?
     weak var driveService: DocsDriveService?
     weak var offlineStore: OfflineStore?
-    weak var networkMonitor: NetworkMonitor?
 
     // MARK: - Private
 
@@ -151,46 +149,29 @@ final class SearchService: ObservableObject {
 
     /// Global search — Phase 5, "Global Search: Across Drive".
     ///
-    /// Local results first, then Drive's name search for documents the index has never read, which
-    /// is what makes a document findable before the crawl has reached it. Server hits are marked
-    /// so the UI can say they matched a name rather than a body.
-    func searchEverywhere(_ query: String, filters: SearchFilters = .unfiltered) async -> [SearchResult] {
+    /// Local results first, then documents the index has not read yet, matched on their name, which is
+    /// what makes a document findable before the crawl has reached it. The names are those of the
+    /// documents the app has listed: the server cannot search, because names and text are encrypted.
+    func searchEverywhere(_ query: String, filters: SearchFilters = .unfiltered) -> [SearchResult] {
         let local = searchLocally(query, filters: filters)
-
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let driveService,
-              networkMonitor?.isOnline ?? true else {
+        let prefixes = SearchTokenizer.queryPrefixes(query)
+        // A listing carries no tags or folder ancestry. Rather than guessing, none is returned when a
+        // filter it cannot answer is in force.
+        guard !prefixes.isEmpty, filters.tags.isEmpty, filters.folderIDs == nil, let driveService else {
             return local
         }
 
-        do {
-            let hits = try await driveService.searchServer(
-                query: trimmed,
-                sharedOnly: filters.ownership == .shared,
-                after: filters.modifiedAfter,
-                before: filters.modifiedBefore
-            )
-            let known = Set(local.map(\.documentID))
-            let extra = hits
-                .filter { !known.contains($0.id) }
-                // A server hit carries no tags or folder ancestry, so only the filters it can
-                // actually be judged against are applied to it.
-                .filter { serverHitPassesFilters($0, filters: filters) }
-                .map(Self.result(forServerHit:))
-
-            return local + extra
-        } catch {
-            // A search that found local results should not fail because the network did.
-            logger.error("searchEverywhere: server search failed: \(error, privacy: .public)")
-            return local
+        let byName = driveService.knownDocuments.filter { item in
+            guard index.document(id: item.id) == nil, passes(item, filters: filters) else { return false }
+            let words = SearchTokenizer.words(in: item.displayName)
+            return prefixes.allSatisfy { prefix in words.contains { $0.hasPrefix(prefix) } }
         }
+        return local + byName.map(Self.result(forNameOf:))
     }
 
-    /// Server hits have no indexed metadata, so tag and folder filters cannot be evaluated for
-    /// them. Rather than guessing, a hit is dropped when a filter it cannot answer is in force.
-    private func serverHitPassesFilters(_ item: DocItem, filters: SearchFilters) -> Bool {
-        if !filters.tags.isEmpty || filters.folderIDs != nil { return false }
+    private func passes(_ item: DocItem, filters: SearchFilters) -> Bool {
+        if let after = filters.modifiedAfter, item.modifiedAt < after { return false }
+        if let before = filters.modifiedBefore, item.modifiedAt > before { return false }
         switch filters.ownership {
         case .any:    return true
         case .mine:   return !item.isShared
@@ -198,7 +179,7 @@ final class SearchService: ObservableObject {
         }
     }
 
-    private static func result(forServerHit item: DocItem) -> SearchResult {
+    private static func result(forNameOf item: DocItem) -> SearchResult {
         SearchResult(documentID: item.id,
                      title: item.displayName,
                      preview: "Matched the document's name",

@@ -18,7 +18,6 @@ final class LiveSearchTests: XCTestCase {
     }
 
     override func tearDown() {
-        sut.cancel()
         _ = KeychainService.delete(forKey: SearchIndexStore.indexKeyKeychainKey)
         sut = nil
         service = nil
@@ -40,28 +39,26 @@ final class LiveSearchTests: XCTestCase {
         XCTAssertFalse(sut.isIdle, "A filter with no query browses, so there is something to show")
     }
 
-    /// Local results land on the keystroke, before any debounce, so the list tracks typing.
-    func testLocalResultsArriveSynchronously() {
+    /// Results land on the keystroke, so the list tracks typing.
+    func testResultsArriveSynchronously() {
         service.indexDocument(item: Fixture.doc(id: "d1", name: "Budget.md"),
                               document: Doc.document(Doc.paragraph("Quarterly revenue")))
 
         sut.query = "revenue"
-        sut.run(using: service, isOnline: false)
+        sut.run(using: service)
 
         XCTAssertEqual(sut.results.map(\.documentID), ["d1"])
-        XCTAssertFalse(sut.isSearchingDrive, "Offline, no Drive pass is started")
     }
 
     func testClearingTheFieldClearsTheResults() {
         service.indexDocument(item: Fixture.doc(id: "d1"), document: Doc.document(Doc.paragraph("keyword")))
         sut.query = "keyword"
-        sut.run(using: service, isOnline: false)
+        sut.run(using: service)
         XCTAssertFalse(sut.results.isEmpty)
 
         sut.query = ""
-        sut.run(using: service, isOnline: true)
+        sut.run(using: service)
 
         XCTAssertTrue(sut.results.isEmpty)
-        XCTAssertFalse(sut.isSearchingDrive, "An idle field never goes to Drive")
     }
 }
