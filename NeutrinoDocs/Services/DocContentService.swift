@@ -301,13 +301,16 @@ final class DocContentService: ObservableObject {
 
     /// Stores `jpeg` as the document's Drive preview — the picture of page one the Drive grid shows.
     ///
-    /// Unlike the content it is not encrypted: the server cannot draw a document it cannot read, so
-    /// the preview is the one picture of it that is stored in the clear, exactly like the
-    /// thumbnail an upload carries.
+    /// Sealed with the file's own key, like the content. A file without a key has readable content, and
+    /// its preview is readable too.
     func setPreview(_ jpeg: Data, for fileID: String) async throws {
         let token = try await authorizedToken()
         var request = try makeRequest(method: "PUT", path: DriveThumbnail.path(fileID: fileID), token: token)
-        DriveThumbnail.prepare(&request, jpeg: jpeg)
+        var picture = jpeg
+        if let key = try await fetchSealedDEKIfPresent(fileID: fileID, token: token) {
+            picture = try SealedThumbnail.seal(jpeg, dek: unsealDEK(key.sealed, keyVersion: key.keyVersion, fileID: fileID))
+        }
+        DriveThumbnail.prepare(&request, jpeg: picture)
         let (data, response) = try await data(for: request)
         try Self.checkStatus(response, data: data)
     }
@@ -586,7 +589,8 @@ final class DocContentService: ObservableObject {
         let form = buildUploadBody(encryptedData: encryptedContent, fileName: name,
                                    mimeType: mimeType, parentFolderID: folderID,
                                    encryptedMetadata: encryptedMetadata,
-                                   thumbnailBase64: thumbnail)
+                                   thumbnailBase64: try thumbnail.flatMap { Data(base64Encoded: $0) }
+                                       .map { try SealedThumbnail.seal($0, dek: dek).base64EncodedString() })
 
         var request = try makeRequest(method: "POST", path: "/api/v1/drive/files/upload", token: token)
         request.setValue(form.contentType, forHTTPHeaderField: "Content-Type")
