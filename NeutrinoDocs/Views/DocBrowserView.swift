@@ -1,5 +1,6 @@
 import SwiftUI
 import NeutrinoCore
+import NeutrinoUI
 
 // MARK: - DocBrowserView
 
@@ -398,15 +399,15 @@ struct DocRowView: View {
         HStack(spacing: 12) {
             Image(systemName: item.iconName)
                 .foregroundStyle(item.type == .folder ? Color.accentColor : Color.secondary)
-                .frame(width: 24)
+                .frame(minWidth: 24)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.displayName)
-                    .lineLimit(1)
+                    .lineLimitUnlessLarge(1)
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimitUnlessLarge(1)
             }
 
             Spacer()

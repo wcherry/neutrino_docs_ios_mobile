@@ -1,4 +1,5 @@
 import SwiftUI
+import NeutrinoUI
 
 // MARK: - DocumentOutlineView
 
@@ -85,7 +86,7 @@ struct DocumentOutlineView: View {
                 HStack(spacing: 8) {
                     Text(heading.title.isEmpty ? "Untitled" : heading.title)
                         .font(font(for: heading.level))
-                        .lineLimit(1)
+                        .lineLimitUnlessLarge(1)
                     Spacer()
                     Text("\(heading.line + 1)")
                         .font(.caption2.monospacedDigit())
