@@ -155,7 +155,6 @@ struct NeutrinoDocsApp: App {
         searchService.contentService = contentService
         searchService.driveService = driveService
         searchService.offlineStore = offlineStore
-        searchService.networkMonitor = networkMonitor
         // The index is sealed with a Keychain key that is only reachable once the device is
         // unlocked and the user is signed in, so loading it waits for a session.
         if authService.isAuthenticated { searchService.start() }

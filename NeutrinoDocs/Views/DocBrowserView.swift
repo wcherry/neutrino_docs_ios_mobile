@@ -51,7 +51,7 @@ struct DocBrowserView: View {
         }
         .modifier(HomeSearchModifier(isEnabled: isSearchEnabled, query: $search.query))
         .onChange(of: search.query) { _ in
-            search.run(using: searchService, isOnline: networkMonitor.isOnline)
+            search.run(using: searchService)
         }
         .navigationTitle(title ?? section.rawValue)
         .navigationBarTitleDisplayMode(parentID == nil ? .large : .inline)
@@ -128,29 +128,16 @@ struct DocBrowserView: View {
             }
         }
         .listStyle(.plain)
-        .overlay(alignment: .top) {
-            if search.isSearchingDrive {
-                ProgressView()
-                    .controlSize(.small)
-                    .padding(.top, 8)
-                    .accessibilityLabel("Searching Drive")
-            }
-        }
     }
 
-    @ViewBuilder
     private var searchEmptyState: some View {
-        // While the Drive pass is still running there may yet be results, so the spinner speaks
-        // for the list instead of a premature "No Results".
-        if !search.isSearchingDrive {
-            ContentUnavailableViewCompat(
-                title: "No Results",
-                message: searchEmptyMessage,
-                systemImage: "magnifyingglass"
-            )
-            .padding(.vertical, 32)
-            .listRowSeparator(.hidden)
-        }
+        ContentUnavailableViewCompat(
+            title: "No Results",
+            message: searchEmptyMessage,
+            systemImage: "magnifyingglass"
+        )
+        .padding(.vertical, 32)
+        .listRowSeparator(.hidden)
     }
 
     private var searchEmptyMessage: String {
