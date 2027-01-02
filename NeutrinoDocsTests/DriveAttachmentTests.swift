@@ -2,6 +2,7 @@ import ImageIO
 import UIKit
 import UniformTypeIdentifiers
 import XCTest
+import NeutrinoCrypto
 import Sodium
 @testable import NeutrinoDocs
 
@@ -55,6 +56,23 @@ final class DriveAttachmentTests: XCTestCase {
     }
 
     private func json(_ text: String) -> Data { Data(text.utf8) }
+
+    // MARK: - Preview
+
+    /// Sealed with the file's own key, so the server can't see it (neutrino#383). A file without a key
+    /// is readable itself, and so is its preview.
+    func testThePreviewIsSealedWithTheFilesKey() async throws {
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 1]), dek = DriveFileCrypto.newDEK()
+        let key = try sut.sealDEK(dek)
+        let ref = Data("{\"encrypted_file_key\":\"\(key.sealed)\",\"key_version\":\(key.keyVersion)}".utf8)
+        for status in [200, 404] {
+            MockURLProtocol.reset()
+            route([(match: "/key", status: status, body: ref), (match: "/thumbnail", status: 200, body: Data())])
+            try await sut.setPreview(jpeg, for: "file-1")
+            let sent = try XCTUnwrap(MockURLProtocol.bodies.last)
+            XCTAssertEqual(status == 200 ? try SealedThumbnail.open(sent, dek: dek) : sent, jpeg)
+        }
+    }
 
     // MARK: - Attachments folder
 
@@ -284,7 +302,12 @@ final class DriveAttachmentTests: XCTestCase {
 
         let field = try XCTUnwrap(Self.field("thumbnail_b64", of: try Self.uploadBody()),
                                   "the upload carried no preview")
-        let thumbnail = try XCTUnwrap(Data(base64Encoded: field), "the preview is not base64")
+        let sealed = try XCTUnwrap(Data(base64Encoded: field), "the preview is not base64")
+
+        // Sealed with the picture's own key, so the server can't see it (neutrino#383).
+        let index = try XCTUnwrap(MockURLProtocol.requests.firstIndex { $0.url?.path.hasSuffix("/key") == true })
+        let key = try JSONDecoder().decode(SentFileKey.self, from: MockURLProtocol.bodies[index])
+        let thumbnail = try SealedThumbnail.open(sealed, dek: sut.unsealDEK(key.encryptedFileKey, keyVersion: key.keyVersion))
 
         let source = try XCTUnwrap(CGImageSourceCreateWithData(thumbnail as CFData, nil))
         // JPEG because the server records the type as `image/jpeg` whatever is sent, so anything
